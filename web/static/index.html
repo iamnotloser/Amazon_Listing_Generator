@@ -196,7 +196,7 @@
               <option value="SA">SA 沙特</option>
             </optgroup>
           </select></div>
-        <div><label>品牌</label><input id="brand" placeholder="如 HOKEMOM"></div>
+        <div><label>品牌</label><input id="brand" placeholder="如 Anker"></div>
       </div>
 
       <div id="asinBlock" class="hide">
@@ -205,20 +205,20 @@
       </div>
 
       <div id="manualBlock">
-        <label>产品名称 / 类型 *</label><input id="manual_title" placeholder="如 矩形水槽收纳架，带可拆卸高刷架">
+        <label>产品名称 / 类型 *</label><input id="manual_title" placeholder="如 65W 三口氮化镓快充充电器">
         <div class="row">
-          <div><label>售价</label><input id="manual_price" placeholder="$14.53"></div>
-          <div><label>类目路径</label><input id="manual_breadcrumbs" placeholder="Home & Kitchen > Kitchen & Dining"></div>
+          <div><label>售价</label><input id="manual_price" placeholder="$35.99"></div>
+          <div><label>类目路径</label><input id="manual_breadcrumbs" placeholder="Electronics > Cell Phones & Accessories"></div>
         </div>
         <label>产品属性（每行一条，格式 属性: 值）</label>
-        <textarea id="manual_specs" placeholder="Material: 不锈钢
-Color: 黑色
-Product Dimensions: 9.65D x 5.9W x 5.5H
-Special Feature: 快干, 防滑"></textarea>
+        <textarea id="manual_specs" placeholder="Material: 阻燃 PC
+Color: 白色
+Product Dimensions: 2.4 x 2.4 x 1.3 inches
+Special Feature: 氮化镓, 65W 快充, 三口输出"></textarea>
         <label>产品卖点（每行一条，可留空）</label>
-        <textarea id="manual_bullets" placeholder="矩形框架 + 可拆卸高刷架
-附带吸水干燥石托盘
-底部防滑硅胶垫"></textarea>
+        <textarea id="manual_bullets" placeholder="氮化镓技术，体积更小、发热更低
+双 USB-C + USB-A 三口同时输出，单口最高 65W
+可折叠插脚，方便携带"></textarea>
       </div>
 
       <div id="compBlock" style="border-top:1px dashed var(--line);margin-top:14px;padding-top:12px">
@@ -227,7 +227,7 @@ Special Feature: 快干, 防滑"></textarea>
         <div class="check"><input type="checkbox" id="auto_competitors">
           <label for="auto_competitors" style="margin:0">自动选品：关键词搜索 → 类目 BSR 校验 → 前 5（2-4 分钟）</label></div>
         <label>搜索关键词（逗号分隔，可填多个）</label>
-        <input id="search_keyword" placeholder="如 sink caddy, kitchen sink organizer">
+        <input id="search_keyword" placeholder="如 anker charger, 65w usb c charger">
         <div class="row3">
           <div><label>每词搜索页数</label><input id="search_pages" type="number" value="5" min="1" max="10"></div>
           <div><label>BSR 上限</label><input id="bsr_max" type="number" value="100" min="1"></div>
@@ -237,12 +237,12 @@ Special Feature: 快干, 防滑"></textarea>
       </div>
 
       <label>核心关键词（选填，逗号分隔）</label>
-      <input id="seed_keywords" placeholder="sink caddy, kitchen sink organizer">
+      <input id="seed_keywords" placeholder="anker charger, 65w usb c charger">
 
       <details>
         <summary>进阶设置</summary>
         <label>补充说明 / 纠正（会优先于抓取信息）</label>
-        <textarea id="extra" placeholder="如：实际形态是矩形水槽架 + 可拆卸高刷架，没有 6 个分隔仓"></textarea>
+        <textarea id="extra" placeholder="如：实际形态是三口氮化镓充电器，可折叠插脚，单口最高 65W，没有显示屏"></textarea>
         <label>剔除错误规格字段（逗号分隔）</label>
         <input id="drop_spec" placeholder="Number of Compartments">
         <div class="check"><input type="checkbox" id="no_xiyou">
@@ -494,41 +494,20 @@ button.copy:disabled{opacity:.45;cursor:not-allowed}
   refreshHistCount();
 
   // —— 输入框只记忆上一次的值（关掉浏览器历史下拉，避免堆积多条）——
-  const REMEMBER_IDS = ["brand", "asin", "manual_title", "manual_price",
-    "manual_breadcrumbs", "manual_specs", "manual_bullets", "competitors",
-    "search_keyword", "seed_keywords", "extra", "drop_spec",
-    "search_pages", "bsr_max"];
-  const MEM_PREFIX = "lg_last_";
-
-  // 1) 禁用浏览器自带的输入历史下拉（用非法值强制关闭，Chrome 对 off 有时不生效）
+  // 线上环境：不做任何输入记忆，不读取、不保存用户填写的内容
+  // 禁用浏览器自带的输入历史下拉（用非法值强制关闭，Chrome 对 off 有时不生效）
   document.querySelectorAll("#form input, #form textarea").forEach(el => {
     el.setAttribute("autocomplete", "nope");
     el.setAttribute("autocorrect", "off");
     el.setAttribute("spellcheck", "false");
   });
 
-  // 2) 加载时只回填最近一次的值（每个字段最多一条）
-  REMEMBER_IDS.forEach(id => {
-    const el = $(id);
-    if (!el) return;
-    try {
-      const v = localStorage.getItem(MEM_PREFIX + id);
-      if (v !== null && v !== "") el.value = v;
-    } catch (e) {}
-  });
-
-  // 3) 提交时覆盖保存，永远只保留最新一条
-  function rememberInputs() {
-    REMEMBER_IDS.forEach(id => {
-      const el = $(id);
-      if (!el) return;
-      try {
-        const v = (el.value || "").trim();
-        if (v) localStorage.setItem(MEM_PREFIX + id, v);
-        else localStorage.removeItem(MEM_PREFIX + id);
-      } catch (e) {}
-    });
-  }
+  // 清理旧版本缓存在本机浏览器的输入内容（lg_last_*）
+  try {
+    Object.keys(localStorage)
+      .filter(k => k.indexOf("lg_last_") === 0)
+      .forEach(k => localStorage.removeItem(k));
+  } catch (e) {}
 
   document.querySelectorAll(".tab").forEach(t => {
     t.addEventListener("click", () => {
@@ -559,15 +538,15 @@ button.copy:disabled{opacity:.45;cursor:not-allowed}
   }
 
   $("sampleBtn").addEventListener("click", () => {
-    $("brand").value = "HOKEMOM";
-    $("manual_title").value = "矩形水槽收纳架，带可拆卸高刷架";
-    $("manual_price").value = "$14.53";
-    $("manual_breadcrumbs").value = "Home & Kitchen > Kitchen & Dining > Kitchen Storage & Organization";
-    $("manual_specs").value = "Material: 喷漆不锈钢\nColor: 黑色\nProduct Dimensions: 9.65\"D x 5.9\"W x 5.5\"H\nItem Weight: 1.4 pounds\nSpecial Feature: 快干, 防滑, 可拆卸高刷架";
-    $("manual_bullets").value = "矩形框架配一个可拆卸、可调位置的高刷架\n附带吸水干燥石托盘\n底部防滑硅胶垫";
-    $("seed_keywords").value = "sink caddy, kitchen sink organizer";
-    $("search_keyword").value = "sink caddy, kitchen sink organizer";
-    $("extra").value = "产品形态：矩形水槽收纳架 + 可拆卸高刷架，没有 6 个独立分隔仓。";
+    $("brand").value = "Anker";
+    $("manual_title").value = "65W 三口氮化镓快充充电器";
+    $("manual_price").value = "$35.99";
+    $("manual_breadcrumbs").value = "Electronics > Cell Phones & Accessories > Cell Phone Chargers & Power Adapters";
+    $("manual_specs").value = "Material: 阻燃 PC\nColor: 白色\nProduct Dimensions: 2.4\"D x 2.4\"W x 1.3\"H\nItem Weight: 0.31 pounds\nSpecial Feature: 氮化镓, 65W 快充, 三口输出";
+    $("manual_bullets").value = "氮化镓技术，体积更小、发热更低\n双 USB-C + USB-A 三口同时输出，单口最高 65W\n可折叠插脚，方便携带";
+    $("seed_keywords").value = "anker charger, 65w usb c charger";
+    $("search_keyword").value = "anker charger, 65w usb c charger";
+    $("extra").value = "产品形态：三口氮化镓快充充电器，可折叠插脚，单口最高 65W，没有显示屏。";
   });
 
   $("auto_competitors").addEventListener("change", (e) => {
@@ -614,7 +593,6 @@ button.copy:disabled{opacity:.45;cursor:not-allowed}
     $("log").textContent = "";
     $("status").textContent = "提交中…";
     lastPayload = payload;
-    rememberInputs();
     try {
       const r = await fetch("/api/generate", {method:"POST",
         headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload)});

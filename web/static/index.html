@@ -155,6 +155,7 @@
       <h2 style="display:flex;justify-content:space-between;align-items:center">
         产品信息
         <span style="display:flex;gap:8px">
+          <button type="button" class="copy" id="resetBtn" title="清空当前结果和已填写的信息">清空</button>
           <button type="button" class="copy" id="historyBtn">历史记录</button>
           <button type="button" class="copy" id="sampleBtn">填入示例</button>
         </span>
@@ -333,6 +334,7 @@ button.copy:disabled{opacity:.45;cursor:not-allowed}
   let jobId = null, timer = null, compData = [];
   let reviewData = {};
   let lastPayload = null;
+  let historyRec = null;   // 当前查看的历史记录（非空时下载/评估走本地数据）
 
   // —— 历史记录：IndexedDB，仅存在当前浏览器，不上传服务器 ——
   const HIST = {db:"listing_gen", ver:1, store:"history"};
@@ -385,6 +387,15 @@ button.copy:disabled{opacity:.45;cursor:not-allowed}
     });
   }
 
+  async function histGet(id){
+    const db = await histOpen();
+    return new Promise((resolve, reject) => {
+      const req = db.transaction(HIST.store, "readonly").objectStore(HIST.store).get(id);
+      req.onsuccess = () => { db.close(); resolve(req.result || null); };
+      req.onerror = () => { db.close(); reject(req.error); };
+    });
+  }
+
   async function histClear(){
     const db = await histOpen();
     return new Promise((resolve, reject) => {
@@ -409,15 +420,34 @@ button.copy:disabled{opacity:.45;cursor:not-allowed}
 
   async function saveHistory(payload, result){
     try {
-      await histPut({
+      const rec = {
         id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
         created_at: Date.now(),
         job_id: jobId || "",
         params: payload,
         result: result
-      });
+      };
+      await histPut(rec);
+      // 记住当前展示的是哪条记录，刷新/从合规页返回时用它恢复结果
+      try { localStorage.setItem("lg_current_hist", rec.id); } catch (e) {}
       refreshHistCount();
     } catch (e) { /* 浏览器禁用存储时静默跳过 */ }
+  }
+
+  // 页面打开时恢复上次结果（从合规评估页返回、刷新都不会丢）
+  async function restoreCurrent(){
+    let id = null;
+    try { id = localStorage.getItem("lg_current_hist"); } catch (e) {}
+    if (!id) return;
+    try {
+      const rec = await histGet(id);
+      if (!rec || !rec.result) return;
+      historyRec = rec;
+      jobId = null;
+      render(rec.result);
+      $("status").textContent = "上次生成结果 · " + fmtTime(rec.created_at);
+      $("log").textContent = "// 已恢复上次生成结果；点「清空」可清除";
+    } catch (e) {}
   }
 
   async function refreshHistCount(){
@@ -467,13 +497,12 @@ button.copy:disabled{opacity:.45;cursor:not-allowed}
   function viewHistory(rec){
     if (!rec || !rec.result) return;
     jobId = null;
+    historyRec = rec;
+    try { localStorage.setItem("lg_current_hist", rec.id); } catch (e) {}
     clearInterval(timer);
     $("historyModal").classList.add("hide");
     $("resultCard").classList.add("hide");
     render(rec.result);
-    // 历史记录不走服务器，隐藏依赖后端 job 的入口
-    $("dlWrap").classList.add("hide");
-    $("reviewBtn").classList.add("hide");
     $("status").textContent = "查看历史记录 · " + fmtTime(rec.created_at);
     $("log").textContent = "// 历史记录包含输入参数与生成结果（不含运行日志）";
     $("submitBtn").disabled = false;
@@ -492,8 +521,8 @@ button.copy:disabled{opacity:.45;cursor:not-allowed}
     toast("已清空历史记录");
   });
   refreshHistCount();
+  restoreCurrent();
 
-  // —— 输入框只记忆上一次的值（关掉浏览器历史下拉，避免堆积多条）——
   // 线上环境：不做任何输入记忆，不读取、不保存用户填写的内容
   // 禁用浏览器自带的输入历史下拉（用非法值强制关闭，Chrome 对 off 有时不生效）
   document.querySelectorAll("#form input, #form textarea").forEach(el => {
@@ -549,6 +578,27 @@ button.copy:disabled{opacity:.45;cursor:not-allowed}
     $("extra").value = "产品形态：三口氮化镓快充充电器，可折叠插脚，单口最高 65W，没有显示屏。";
   });
 
+  // 清空：同时清除当前结果和已填写的信息（历史记录保留）
+  $("resetBtn").addEventListener("click", () => {
+    if (!confirm("清空当前结果和已填写的信息？历史记录不会被删除。")) return;
+    clearInterval(timer);
+    $("form").reset();
+    mode = "manual";
+    document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x.dataset.mode === "manual"));
+    $("asinBlock").classList.add("hide");
+    $("manualBlock").classList.remove("hide");
+    jobId = null;
+    historyRec = null;
+    compData = [];
+    reviewData = {};
+    $("resultCard").classList.add("hide");
+    $("resultBody").innerHTML = "";
+    $("status").textContent = "等待提交";
+    $("log").textContent = "// 提交后这里显示实时日志";
+    $("submitBtn").disabled = false;
+    try { localStorage.removeItem("lg_current_hist"); } catch (e) {}
+  });
+
   $("auto_competitors").addEventListener("change", (e) => {
     if (e.target.checked) toast("自动选品约 2-4 分钟，约 200 credits");
   });
@@ -593,6 +643,7 @@ button.copy:disabled{opacity:.45;cursor:not-allowed}
     $("log").textContent = "";
     $("status").textContent = "提交中…";
     lastPayload = payload;
+    historyRec = null;
     try {
       const r = await fetch("/api/generate", {method:"POST",
         headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload)});
@@ -699,7 +750,7 @@ button.copy:disabled{opacity:.45;cursor:not-allowed}
     }
 
     const dlWrap = $("dlWrap");
-    if (res.output_stem) {
+    if (res.output_stem || historyRec) {
       dlWrap.classList.remove("hide");
     } else {
       dlWrap.classList.add("hide");
@@ -727,11 +778,38 @@ button.copy:disabled{opacity:.45;cursor:not-allowed}
     e.stopPropagation();
     dlMenu.classList.toggle("show");
   });
+  async function downloadResult(fmt){
+    if (historyRec) {
+      try {
+        const r = await fetch("/api/export/" + fmt, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({result: historyRec.result})
+        });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const blob = await r.blob();
+        const cd = r.headers.get("Content-Disposition") || "";
+        const m = cd.match(/filename="?([^";]+)"?/);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = m ? m[1] : fmt;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+      } catch (e) {
+        toast("导出失败：" + e.message);
+      }
+      return;
+    }
+    if (!jobId) return;
+    window.location.href = `/api/jobs/${jobId}/download/${fmt}`;
+  }
+
   dlMenu.querySelectorAll("button").forEach(b => {
     b.addEventListener("click", () => {
-      const fmt = b.dataset.fmt;
-      if (!jobId) return;
-      window.location.href = `/api/jobs/${jobId}/download/${fmt}`;
+      downloadResult(b.dataset.fmt);
       dlMenu.classList.remove("show");
     });
   });
@@ -741,6 +819,10 @@ button.copy:disabled{opacity:.45;cursor:not-allowed}
 
   // —— 合规评估：跳转到独立页面 ——
   $("reviewBtn").addEventListener("click", () => {
+    if (historyRec) {
+      location.href = `/review?hist=${encodeURIComponent(historyRec.id)}`;
+      return;
+    }
     if (!jobId) return;
     location.href = `/review?job=${encodeURIComponent(jobId)}`;
   });
